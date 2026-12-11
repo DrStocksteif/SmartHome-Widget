@@ -6,6 +6,7 @@ import android.appwidget.AppWidgetProvider;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.graphics.Color;
 import android.graphics.Paint;
 import android.net.Uri;
 import android.widget.RemoteViews;
@@ -18,12 +19,25 @@ public class SmartWidgetProvider extends AppWidgetProvider {
     public void onUpdate(Context context,
                          AppWidgetManager manager,
                          int[] widgetIds) {
+
         for (int id : widgetIds) {
             updateWidget(context, manager, id);
         }
+
+        final PendingResult pending = goAsync();
+
+        new Thread(() -> {
+            try {
+                Weather.update(context);
+                refresh(context);
+            } finally {
+                pending.finish();
+            }
+        }).start();
     }
 
     public static void refresh(Context context) {
+
         AppWidgetManager manager =
             AppWidgetManager.getInstance(context);
 
@@ -70,6 +84,7 @@ public class SmartWidgetProvider extends AppWidgetProvider {
 
         Intent settings = new Intent(
             context, MainActivity.class);
+
         settings.putExtra("mode", "settings");
 
         views.setOnClickPendingIntent(
@@ -78,12 +93,21 @@ public class SmartWidgetProvider extends AppWidgetProvider {
                 PendingIntent.FLAG_UPDATE_CURRENT |
                 PendingIntent.FLAG_IMMUTABLE));
 
+        boolean whiteText = context.getSharedPreferences(
+            "smart_widget", Context.MODE_PRIVATE)
+            .getBoolean("white_text", true);
+
+        int textColor = whiteText
+            ? Color.WHITE : Color.BLACK;
+
         JSONArray tasks = TaskStore.load(context);
+
         views.removeAllViews(R.id.tasks_container);
 
         for (int i = 0; i < tasks.length(); i++) {
 
             JSONObject task = tasks.optJSONObject(i);
+
             if (task == null) continue;
 
             boolean done = task.optBoolean("done");
@@ -97,6 +121,12 @@ public class SmartWidgetProvider extends AppWidgetProvider {
 
             row.setTextViewText(
                 R.id.task_check, done ? "☑" : "☐");
+
+            row.setTextColor(
+                R.id.task_name, textColor);
+
+            row.setTextColor(
+                R.id.task_delete, textColor);
 
             row.setInt(R.id.task_name, "setPaintFlags",
                 Paint.ANTI_ALIAS_FLAG |
@@ -129,6 +159,9 @@ public class SmartWidgetProvider extends AppWidgetProvider {
 
         views.setProgressBar(
             R.id.task_progress, 100, percent, false);
+
+        Appearance.apply(context, views);
+        Weather.apply(context, views);
 
         manager.updateAppWidget(widgetId, views);
     }
